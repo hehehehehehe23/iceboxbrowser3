@@ -70,7 +70,7 @@ const server = http.createServer(async (req, res) => {
   try { pathname = decodeURIComponent(url.pathname); }
   catch { res.writeHead(400); res.end('Bad Request'); return; }
 
-  let requested = pathname === '/' ? 'index.html' : pathname.replace(/^\\/+/, '');
+    let requested = pathname === '/' ? 'index.html' : pathname.replace(/^\\/+/, '');
   const filePath = path.resolve(publicDir, requested);
   if (!filePath.startsWith(publicDir + path.sep) && filePath !== path.join(publicDir, 'index.html')) {
     res.writeHead(403); res.end('Forbidden'); return;
