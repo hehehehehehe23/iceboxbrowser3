@@ -3,6 +3,6 @@ services:
     name: icestudy-iceboxbrowser
     runtime: node
     plan: free
-    buildCommand: ''
+    buildCommand: npm install
     startCommand: node server.mjs
     healthCheckPath: /healthz
