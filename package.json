@@ -1,9 +1,12 @@
 {
   "name": "icestudy-iceboxbrowser-server",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
-  "description": "Static Node.js host for the IceStudy + IceBoxBrowser single-page app",
+  "description": "IceStudy + IceBoxBrowser host with an opt-in Wisp transport layer",
   "scripts": { "start": "node server.mjs" },
-  "engines": { "node": ">=20" }
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "@mercuryworkshop/wisp-js": "0.5.4"
+  }
 }
