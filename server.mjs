@@ -2,11 +2,19 @@ import http from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { server as wisp } from '@mercuryworkshop/wisp-js/server';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.join(__dirname, 'public');
 const port = Number.parseInt(process.env.PORT || '3000', 10);
 const host = '0.0.0.0';
+const scramjetEnabled = process.env.SCRAMJET_ENABLED === 'true';
+const MAX_PROXY_SOCKETS = Number.parseInt(process.env.MAX_PROXY_SOCKETS || '80', 10);
+let proxySockets = 0;
+
+// Wisp is only a transport. The Scramjet browser engine and malware checks are separate.
+wisp.options.allow_private_ips = false;
+wisp.options.allow_loopback_ips = false;
 
 const mime = {
   '.html': 'text/html; charset=utf-8',
@@ -25,7 +33,30 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
   if (url.pathname === '/healthz') {
     res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
-    res.end(JSON.stringify({ ok: true, service: 'iceboxbrowser-static-host' }));
+    res.end(JSON.stringify({
+      ok: true,
+      service: 'iceboxbrowser',
+      scramjetTransport: scramjetEnabled ? 'enabled' : 'disabled',
+      activeProxySockets: proxySockets
+    }));
+    return;
+  }
+
+  if (url.pathname === '/api/scramjet/status') {
+    res.writeHead(200, {
+      'content-type': 'application/json; charset=utf-8',
+      'cache-control': 'no-store',
+      'x-content-type-options': 'nosniff'
+    });
+    res.end(JSON.stringify({
+      enabled: scramjetEnabled,
+      transport: 'wisp',
+      activeConnections: proxySockets,
+      maxConnections: MAX_PROXY_SOCKETS,
+      privateNetworkAccess: false,
+      loopbackAccess: false,
+      browserEngine: 'not-yet-bundled'
+    }));
     return;
   }
 
@@ -39,8 +70,7 @@ const server = http.createServer(async (req, res) => {
   try { pathname = decodeURIComponent(url.pathname); }
   catch { res.writeHead(400); res.end('Bad Request'); return; }
 
-  // This deployment intentionally serves only the bundled app, not arbitrary files or proxy requests.
-  let requested = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
+  let requested = pathname === '/' ? 'index.html' : pathname.replace(/^\\/+/, '');
   const filePath = path.resolve(publicDir, requested);
   if (!filePath.startsWith(publicDir + path.sep) && filePath !== path.join(publicDir, 'index.html')) {
     res.writeHead(403); res.end('Forbidden'); return;
@@ -64,6 +94,45 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+server.on('upgrade', (req, socket, head) => {
+  let requestUrl;
+  try { requestUrl = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`); }
+  catch { socket.destroy(); return; }
+
+  // Only the explicitly designated Wisp endpoint is accepted.
+  if (requestUrl.pathname !== '/wisp/' || !scramjetEnabled) {
+    socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
+    return;
+  }
+
+  // Require a same-origin browser request. This is not a substitute for deployment auth.
+  const origin = req.headers.origin;
+  let sameOrigin = false;
+  try { sameOrigin = Boolean(origin) && new URL(origin).host === req.headers.host; } catch {}
+  if (!sameOrigin || proxySockets >= MAX_PROXY_SOCKETS) {
+    socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+    return;
+  }
+
+  proxySockets += 1;
+  let counted = true;
+  const release = () => {
+    if (!counted) return;
+    counted = false;
+    proxySockets = Math.max(0, proxySockets - 1);
+  };
+  socket.once('close', release);
+  socket.once('error', release);
+
+  try {
+    wisp.routeRequest(req, socket, head);
+  } catch {
+    release();
+    socket.destroy();
+  }
+});
+
 server.listen(port, host, () => {
   console.log(`IceStudy + IceBoxBrowser server listening on http://${host}:${port}`);
+  console.log(`Scramjet Wisp transport: ${scramjetEnabled ? 'enabled' : 'disabled'}`);
 });
