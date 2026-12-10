@@ -9,7 +9,7 @@ const publicDir = path.join(__dirname, 'public');
 const port = Number.parseInt(process.env.PORT || '3000', 10);
 const host = '0.0.0.0';
 const scramjetEnabled = process.env.SCRAMJET_ENABLED === 'true';
-const MAX_PROXY_SOCKETS = Number.parseInt(process.env.MAX_PROXY_SOCKETS || '80', 10);
+const MAX_PROXY_SOCKETS = Math.max(1, Math.min(500, Number.parseInt(process.env.MAX_PROXY_SOCKETS || '80', 10) || 80));
 let proxySockets = 0;
 
 // Wisp is only a transport. The Scramjet browser engine and malware checks are separate.
