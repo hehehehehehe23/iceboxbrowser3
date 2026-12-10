@@ -55,3 +55,19 @@ The IceBox Apps source was fetched from GitHub and inspected. Its application ca
 3. Configure and test each external service integration separately.
 4. Test mobile layouts and persistent storage across reloads.
 5. Implement and separately validate the Scramjet client engine before describing proxy functionality as complete.
+
+
+## Access-help fallback update (2026-12-10)
+
+The IceBoxBrowser browser payload now starts a 15-second page-load watchdog for normal HTTP(S) navigations. If no load confirmation has occurred by then, the status bar explains that the delay is not proof of a filter block and suggests the existing **Access help** action. The existing Access help page explains that a failure may be caused by site downtime, embedded-view incompatibility, network errors, or an administrator restriction, and directs users to request an administrator review where appropriate.
+
+This does not route destinations through Arctic, a proxy, or another alternate service. It does not bypass Securly, GoGuardian, or other access controls. Cross-origin iframe restrictions prevent IceBoxBrowser from reliably reading the contents of another site's browser-generated block/error page, so the timeout is deliberately a cautious diagnostic hint rather than automatic block detection.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Access-help watchdog source patch | PASS — source inspection | A 15-second timer is reset on each render/navigation and only updates the status when the same URL remains active. |
+| Existing manual Access help control | PASS — source inspection | Toolbar control opens the IceBox access-help page for the current HTTP(S) URL. |
+| Safe restriction guidance | PASS — source inspection | Help page distinguishes possible causes and recommends administrator review for school/workplace restrictions. |
+| Root/public HTML synchronization | PASS | Both HTML copies were updated from the same content. |
+| Real browser navigation / blocked-page playtest | NOT TESTED | No interactive browser session was available. The browser sandbox does not expose cross-origin block-page details to the parent page. |
+| Live Securly / GoGuardian behavior | NOT TESTED | No school-managed network or policy test was performed. |
