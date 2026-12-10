@@ -39,15 +39,17 @@ These are defense-in-depth controls, not a complete security audit. Same-origin 
 | Same-origin WebSocket check | PASS | Upgrade handler checks the request Origin host against the Host header. |
 | Concurrent connection cap | PASS | Default cap is 80, configurable by environment variable. |
 | Render dependency installation configured | PASS | Render build command now runs `npm install`. |
+| Repeatable GitHub Actions smoke-check workflow added | PASS | `.github/workflows/super-check.yml` installs dependencies, runs `node --check`, and tests health/status/homepage endpoints. |
 | Scramjet client engine bundled | FAIL / NOT IMPLEMENTED | No client controller, Scramjet runtime bundle, or Scramjet service worker has been added yet. |
 | IceBoxBrowser navigation UI wired to Scramjet | FAIL / NOT IMPLEMENTED | Existing HTML is preserved and has not yet been wired to the proxy engine. |
 | Malware/phishing blocklist integrated | FAIL / NOT IMPLEMENTED | No live threat feed, navigation checks, subresource checks, or allowlist UI has been added. |
-| Node syntax check against the posted server file | NOT TESTED | The file has been reviewed, but not executed in this environment. |
+| Node syntax check against the posted server file | NOT TESTED | The check is configured in GitHub Actions but no run result is available yet. |
 | `npm install` / dependency resolution | NOT TESTED | Must be run by the deployment/build environment. |
 | Wisp WebSocket handshake | NOT TESTED | Requires a running service with `SCRAMJET_ENABLED=true`. |
 | Render deployment / `/healthz` live check | NOT TESTED | No live Render deployment URL was supplied or tested. |
 | Browser playtest / real navigation | NOT TESTED | No browser runtime test was performed. |
 | Malware-blocking test cases | NOT TESTED | Protection is not implemented yet. |
+| GitHub Actions smoke-check run | NOT TESTED | No run was returned for the workflow commit at the time this report was refreshed. |
 
 ## Required next steps
 
