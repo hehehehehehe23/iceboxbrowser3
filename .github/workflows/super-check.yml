@@ -1,0 +1,58 @@
+name: IceBoxBrowser SUPER CHECK
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  server-smoke-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Check server syntax
+        run: node --check server.mjs
+
+      - name: Start server and smoke-test endpoints
+        shell: bash
+        run: |
+          PORT=3210 node server.mjs > /tmp/icebox-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+
+          for attempt in {1..30}; do
+            if curl --fail --silent http://127.0.0.1:3210/healthz > /tmp/health.json; then
+              break
+            fi
+            sleep 1
+          done
+
+          node --input-type=module <<'NODE'
+          const base = 'http://127.0.0.1:3210';
+          const health = await (await fetch(base + '/healthz')).json();
+          if (!health.ok || health.scramjetTransport !== 'disabled') {
+            throw new Error('Health check or secure-default transport state failed');
+          }
+          const status = await (await fetch(base + '/api/scramjet/status')).json();
+          if (status.enabled !== false || status.privateNetworkAccess !== false || status.loopbackAccess !== false) {
+            throw new Error('Wisp transport security defaults failed');
+          }
+          const home = await fetch(base + '/');
+          const html = await home.text();
+          if (!home.ok || !html.includes('IceStudy + IceBoxBrowser')) {
+            throw new Error('Original homepage did not load');
+          }
+          console.log('PASS: health endpoint, secure-default Wisp status, and homepage smoke test');
+          NODE
