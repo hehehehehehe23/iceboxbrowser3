@@ -1,4 +1,4 @@
-# IceBoxBrowser SUPER CHECK Report
+# IceBoxBrowser + IceBox Apps SUPER CHECK Report
 
 Date: 2026-12-10
 Repository: https://github.com/hehehehehehe23/iceboxbrowser3
@@ -6,42 +6,52 @@ Branch: main
 
 ## Summary
 
-The uploaded application is now available at the server's expected document path, `public/index.html`. The original single-file IceStudy + IceBoxBrowser build was preserved; it was not rewritten or simplified.
+The latest GitHub tree contains the IceBox Apps library at both `icebox-apps.html` and `public/icebox-apps.html`, and the deployed browser document at both `index.html` and `public/index.html`. The browser's existing single-file homepage is preserved.
+
+The IceBox Apps source was fetched from GitHub and inspected. Its application catalog parses successfully and contains 69 unique app entries across 9 categories. The app workspace provides local tools and local data storage; several cloud-connected or provider-dependent features clearly require service configuration and are not represented as working live integrations.
 
 ## Results
 
 | Check | Result | Evidence |
 |---|---|---|
-| GitHub repository access | PASS | Repository contents and latest commit inspected through GitHub. |
-| Original app present at `public/index.html` | PASS | GitHub fetch returned the file; blob SHA `9057cd20be12009100b4733ca3ac46ec21befe0e`, size 3,184,908 bytes. |
-| Root-level `index.html` | PASS | Upload also exists at repository root. |
-| `server.mjs` present | PASS | GitHub fetch returned server source (2,653 bytes). |
-| `package.json` present | PASS | GitHub fetch returned package metadata; start command is `node server.mjs`, Node >=20. |
-| `render.yaml` present | PASS | GitHub fetch returned Render Blueprint config with health check `/healthz`. |
-| `.gitignore` present | PASS | Confirmed in repository listing. |
-| HTML document structure | PASS | Local source is 3,184,908 bytes and contains doctype, html opening/closing tags, and title. |
-| Inline JavaScript syntax | PASS | Both inline script blocks extracted from the uploaded HTML and passed `node --check`. |
-| Scramjet integration | NOT PRESENT | Source inspection found no Scramjet references; this deployment is a static app host, not a proxy. |
-| Browser UI playtest | NOT TESTED | No real browser session was run. |
-| Render deployment / public URL | NOT TESTED | No Render deployment status or live service URL was provided or verified. |
-| Live HTTP / health check | NOT TESTED | `/healthz` has not been called on a deployed service. |
-| Cross-device / mobile testing | NOT TESTED | Not performed. |
-
-## Repository correction made
-
-The uploaded file initially landed at the repository root as `index.html`. The server is configured to serve from the `public` directory, so a Git tree update added the same existing blob at `public/index.html`. No HTML content was altered.
-
-Latest commit: `275cd940ca651c8f023d54eeef4274d370076e28`
+| GitHub repository access | PASS | Latest repository tree, commits, files, and Actions run fetched successfully. |
+| Latest source commit | PASS | `a2017dc7be475224284989990a169b2a86b5f737` — publishes IceBox Apps in the public web root. |
+| IceBox Apps public route files | PASS | `icebox-apps.html` and `public/icebox-apps.html` are present and share blob SHA `ca3db05cd70738a246006c48170e67c6733998e7`. |
+| Browser homepage public route files | PASS | `index.html` and `public/index.html` are present and share blob SHA `80a5c1bcb5bcc10ca16e111d6b8b2da8fff9d186`. |
+| App catalog syntax / parse | PASS | Catalog array parsed successfully from the fetched HTML. |
+| App catalog count | PASS | 69 entries, 69 unique names, 9 categories. |
+| Catalog search / category / workspace wiring | PASS — source inspection | Source contains handlers for filtering, opening and closing app workspaces, and searching. Not a browser interaction test. |
+| Local storage / backup controls | PASS — source inspection | App data is stored under `icebox.apps.data.v1`; export/import controls are present. Persistence across actual browser sessions was not tested. |
+| Server JavaScript syntax | PASS | Latest GitHub Actions run completed the `node --check server.mjs` step successfully. |
+| Server smoke tests | PASS | Latest GitHub Actions run successfully tested `/healthz`, secure-default Wisp status, and homepage response. |
+| GitHub Actions SUPER CHECK | PASS | Run #10, ID `48650704739`, completed with conclusion `success`. |
+| App-by-app browser playtest | NOT TESTED | No real browser session or click-through of all 69 apps was run. |
+| Live deployment / public website | NOT TESTED | A successful repository workflow does not prove the Render service is deployed or reachable. |
+| External provider integrations | NOT TESTED / SETUP REQUIRED | Mail, chat, AI, calls, and other cloud/provider-dependent features need their own configured services and credentials. |
+| Scramjet browser engine | NOT IMPLEMENTED | Server source identifies the browser engine as not yet bundled. Wisp is transport only. |
+| Wisp transport | PASS — disabled secure default | Latest smoke test confirmed transport disabled and private-network / loopback access disabled. No live proxy operation was tested. |
+| Mobile / cross-device behavior | NOT TESTED | No device/browser matrix was run. |
 
 ## Important limitations
 
-- This is a Node.js static website host. It serves the IceStudy + IceBoxBrowser app; it does not implement Scramjet or proxy external websites.
-- It does not add an application-level website blacklist, but it cannot remove network, school, workplace, or device restrictions.
-- Passing static checks does not prove that every feature works in a live browser. A full interactive playtest remains outstanding.
+- The 69-entry catalog is not proof that all 69 apps have complete production integrations.
+- Local tools and local drafts can operate in the browser, but live delivery, accounts, calls, AI generation, and multi-user sync require configured backends/providers.
+- GitHub Actions tests the Node server and a few HTTP endpoints. It does not click through or playtest the browser UI or each app.
+- The Wisp transport is not the Scramjet browser engine and does not provide malware detection.
+- No claim is made that a Render deployment or live public URL was verified.
 
-## Next steps
+## GitHub Actions evidence
 
-1. In Render, create or open the Blueprint for this repository and deploy the latest `main` commit.
-2. Confirm the service becomes Live and note its `.onrender.com` URL.
-3. Open the URL and test the homepage, secret-layer activation, navigation, browser controls, and `/healthz`.
-4. Report any errors with screenshots or Render logs so they can be fixed and retested.
+- Workflow: `IceBoxBrowser SUPER CHECK`
+- Run: https://github.com/hehehehehehe23/iceboxbrowser3/actions/runs/48650704739
+- Result: completed / success
+- Job: `server-smoke-check`
+- Completed steps include dependency installation, server syntax check, and endpoint smoke tests.
+
+## Next verification needed
+
+1. Open the deployed website and verify the browser homepage and IceBox Apps route.
+2. Run a real browser click-through of the catalog and its local tools.
+3. Configure and test each external service integration separately.
+4. Test mobile layouts and persistent storage across reloads.
+5. Implement and separately validate the Scramjet client engine before describing proxy functionality as complete.
