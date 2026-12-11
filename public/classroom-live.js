@@ -5,7 +5,7 @@
   const storeKey = 'icestudy_live_classrooms_v1';
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(storeKey) || '{}') || {}; } catch {}
-  let active = null, ws = null, poller = null, localStream = null, peers = new Map(), memberId = '';
+  let active = null, ws = null, poller = null, localStream = null, peers = new Map(), memberId = '', teacherAuthorized = false;
   const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const save = () => { try { localStorage.setItem(storeKey,JSON.stringify(saved)); } catch {} };
   const token = () => active?.token || '';
@@ -19,8 +19,9 @@
   function ensureUI() {
     const host=$('view-classes'); if(!host || $('liveClassroomPanel')) return;
     const panel=document.createElement('section'); panel.id='liveClassroomPanel'; panel.className='panel'; panel.style.marginTop='18px';
-    panel.innerHTML='<div class="eyebrow">CONNECTED CLASSROOMS</div><h2>Live classes across devices</h2><p class="subtle">These rooms use the IceStudy server and Render PostgreSQL. They are separate from the older browser-only demo rooms above.</p><div class="grid"><div class="col5"><details id="liveTeacherAccess"><summary>Teacher access</summary><div style="padding-top:12px"><h3>Create a live class</h3><label class="field"><span>Teacher access code</span><input id="liveTeacherAccessCode" type="password" autocomplete="off" placeholder="Enter the private teacher code"></label><label class="field"><span>Class name</span><input id="liveClassName" maxlength="80" placeholder="e.g. Period 2 Biology"></label><label class="field"><span>Your teacher display name</span><input id="liveTeacherName" maxlength="32" placeholder="Your name"></label><button id="liveCreate">Create live class</button></div></details></div><div class="col7"><h3>Join with an invite code</h3><div class="row"><input id="liveInviteCode" maxlength="12" placeholder="Invite code"><input id="liveStudentName" maxlength="32" placeholder="Your display name"><button id="liveJoin" class="auto">Join</button></div><div class="divider"></div><h3>Your live classes</h3><div id="liveClassList" class="list"></div></div></div><div id="liveWorkspace" class="hidden" style="margin-top:18px"></div><p id="liveClassStatus" class="subtle" role="status">Connecting to classroom service…</p>';
+    panel.innerHTML='<div class="eyebrow">CONNECTED CLASSROOMS</div><h2>Live classes across devices</h2><p class="subtle">These rooms use the IceStudy server and Render PostgreSQL. They are separate from the older browser-only demo rooms above.</p><div class="grid"><div class="col5"><details id="liveTeacherAccess"><summary>Teacher access</summary><div style="padding-top:12px"><h3>Create a live class</h3><label class="field"><span>Teacher access code</span><input id="liveTeacherAccessCode" type="password" autocomplete="off" placeholder="Enter the private teacher code"></label><label class="field"><span>Class name</span><input id="liveClassName" maxlength="80" placeholder="e.g. Period 2 Biology"></label><label class="field"><span>Your teacher display name</span><input id="liveTeacherName" maxlength="32" placeholder="Your name"></label><button id="liveVerifyTeacher" class="secondary">Verify teacher access</button><button id="liveCreate" hidden disabled>Create live class</button></div></details></div><div class="col7"><h3>Join with an invite code</h3><div class="row"><input id="liveInviteCode" maxlength="12" placeholder="Invite code"><input id="liveStudentName" maxlength="32" placeholder="Your display name"><button id="liveJoin" class="auto">Join</button></div><div class="divider"></div><h3>Your live classes</h3><div id="liveClassList" class="list"></div></div></div><div id="liveWorkspace" class="hidden" style="margin-top:18px"></div><p id="liveClassStatus" class="subtle" role="status">Connecting to classroom service…</p>';
     host.appendChild(panel);
+    $('liveVerifyTeacher').addEventListener('click',verifyTeacherAccess);
     $('liveCreate').addEventListener('click',createClass);
     $('liveJoin').addEventListener('click',joinClass);
     renderList(); checkService();
@@ -35,7 +36,19 @@
     el.innerHTML=list.length?list.map(c=>'<div class="list-item"><div><h4>'+escapeHtml(c.name)+'</h4><p>'+escapeHtml(c.role)+' · '+escapeHtml(c.displayName)+'</p></div><button class="secondary sm auto" data-open="'+escapeHtml(c.id)+'">Open</button></div>').join(''):'<div class="empty">No live classes saved on this device yet.</div>';
     el.querySelectorAll('[data-open]').forEach(b=>b.addEventListener('click',()=>openClass(saved[b.dataset.open])));
   }
+  async function verifyTeacherAccess(){
+    const teacherAccessCode=$('liveTeacherAccessCode')?.value || '';
+    if(!teacherAccessCode)return say('Enter the private teacher access code.');
+    try {
+      const response=await fetch('/api/classrooms/teacher/verify',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({teacherAccessCode})});
+      const result=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(result.error||'Teacher verification failed.');
+      teacherAuthorized=true;$('liveCreate').hidden=false;$('liveCreate').disabled=false;
+      say('Teacher access verified on this device.');
+    } catch(e) { teacherAuthorized=false;$('liveCreate').hidden=true;$('liveCreate').disabled=true;say(e.message); }
+  }
   async function createClass(){
+    if(!teacherAuthorized)return say('Verify teacher access before creating a class.');
     const name=$('liveClassName').value.trim(),displayName=$('liveTeacherName').value.trim(),teacherAccessCode=$('liveTeacherAccessCode').value;
     if(!name||!displayName)return say('Enter a class name and teacher display name.');
     try { const c=await api('',{method:'POST',body:JSON.stringify({name,displayName,teacherAccessCode})}); saved[c.id]=c;save();renderList();await openClass(c);say('Class created. Share invite code '+c.inviteCode+' with students.'); }
@@ -167,7 +180,11 @@
     const host=$('liveScreens');if(host)host.innerHTML='';
     say('Screen sharing stopped.');
   }
-  document.addEventListener('DOMContentLoaded',ensureUI);
-  if(document.readyState!=='loading')ensureUI();
+  function removeIceBoxAppsShortcut(){
+    const scan=()=>{for(const el of document.querySelectorAll('button,a,[role=button]')){const label=(el.innerText||el.getAttribute('aria-label')||'').trim().toLowerCase();if(label==='iceboxbrowser apps'||label==='icebox apps')el.remove();}};
+    scan();new MutationObserver(scan).observe(document.documentElement,{childList:true,subtree:true});
+  }
+  document.addEventListener('DOMContentLoaded',()=>{ensureUI();removeIceBoxAppsShortcut();});
+  if(document.readyState!=='loading'){ensureUI();removeIceBoxAppsShortcut();}
   window.addEventListener('beforeunload',disconnectSocket);
 })();
