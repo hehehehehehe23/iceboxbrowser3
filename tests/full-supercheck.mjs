@@ -189,6 +189,77 @@ try {
     assert.notEqual(before,after);
     await page.locator('#themeToggle').click();
   });
+  await record('local admin prototype behavior and security disclosure',async()=>{
+    await page.locator('#nav button[data-view="admin"]').click();
+    await page.locator('#adminUsername').fill('bennett');
+    await page.getByRole('button',{name:'Open admin section'}).click();
+    assert.equal(await page.locator('#adminDashboard').isVisible(),true);
+    assert.match(await page.locator('#view-admin').innerText(),/local prototype only/i);
+  });
+  await record('teacher sign-in and teacher-only classroom controls',async()=>{
+    await page.getByRole('button',{name:/Switch account/i}).click();
+    await page.locator('#teacherRoleChoice').click();
+    await page.locator('#loginTeacherAccessCode').fill(TEACHER_CODE);
+    await page.locator('#loginName').fill('Teacher Playtest');
+    await page.locator('#loginPassword').fill('TeacherPass2026!');
+    await page.getByRole('button',{name:/Continue to IceStudy/i}).click();
+    await page.locator('#appShell').waitFor({state:'visible'});
+    await page.locator('#nav button[data-view="classes"]').click();
+    assert.equal(await page.locator('#legacyTeacherCreatePanel').isVisible(),true);
+    assert.equal(await page.locator('#liveTeacherAccess').isVisible(),true);
+  });
+  await record('teacher local classroom creation and control panel',async()=>{
+    await page.locator('#className').fill('Local QA Class');
+    await page.locator('#classOwner').fill('Teacher Playtest');
+    await page.getByRole('button',{name:'Create classroom',exact:true}).click();
+    assert.match(await page.locator('#classWorkspace').innerText(),/TEACHER CONTROL PANEL/);
+    assert.equal(await page.locator('#classWorkspace input[type="checkbox"]').count()>=3,true);
+  });
+  let liveInvite='';
+  await record('live classroom teacher verification and creation',async()=>{
+    await page.locator('#liveClassName').fill('Cross-device QA Room');
+    await page.locator('#liveTeacherName').fill('Teacher Playtest');
+    await page.locator('#liveTeacherAccessCode').fill(TEACHER_CODE);
+    await page.locator('#liveVerifyTeacher').click();
+    await page.locator('#liveCreate').waitFor({state:'visible'});
+    await page.locator('#liveCreate').click();
+    await page.locator('#liveWorkspace').waitFor({state:'visible'});
+    const match=(await page.locator('#liveWorkspace').innerText()).match(/Invite code:\\s*([A-Z0-9]+)/i);
+    assert.ok(match,'teacher invite code is displayed');liveInvite=match[1];
+    assert.equal(await page.locator('#livePostAnnouncement').isVisible(),true);
+    assert.equal(await page.locator('#liveStartShare').isVisible(),true);
+  });
+  await record('screen-share button requests capture and can stop (mocked browser stream)',async()=>{
+    await page.evaluate(()=>{Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getDisplayMedia:async()=>({getVideoTracks:()=>[{addEventListener(){}}],getTracks:()=>[]})}})});
+    await page.locator('#liveStartShare').click();
+    await page.waitForFunction(()=>document.querySelector('#liveClassStatus')?.textContent.includes('Screen share is active'));
+    await page.locator('#liveStopShare').click();
+    assert.match(await page.locator('#liveClassStatus').innerText(),/stopped/i);
+  });
+  await record('student joins live class without teacher controls; live chat and announcements',async()=>{
+    const studentContext=await browser.newContext();
+    const studentPage=await studentContext.newPage();
+    studentPage.on('pageerror',e=>pageErrors.push(e.message));
+    await studentPage.goto(BASE,{waitUntil:'domcontentloaded'});
+    await studentPage.locator('#loginName').fill('Second Student');
+    await studentPage.locator('#loginPassword').fill('StudentPass2026!');
+    await studentPage.getByRole('button',{name:/Continue to IceStudy/i}).click();
+    await studentPage.locator('#appShell').waitFor({state:'visible'});
+    await studentPage.locator('#nav button[data-view="classes"]').click();
+    await studentPage.locator('#liveInviteCode').fill(liveInvite);
+    await studentPage.locator('#liveStudentName').fill('Second Student');
+    await studentPage.locator('#liveJoin').click();
+    await studentPage.locator('#liveWorkspace').waitFor({state:'visible'});
+    assert.equal(await studentPage.locator('#livePostAnnouncement').count(),0);
+    assert.equal(await studentPage.locator('#liveStartShare').count(),0);
+    await studentPage.locator('#liveMessage').fill('Student live chat check');
+    await studentPage.locator('#liveSend').click();
+    await page.waitForFunction(()=>document.querySelector('#liveMessages')?.textContent.includes('Student live chat check'),{timeout:8000});
+    await page.locator('#liveAnnouncement').fill('Teacher announcement check');
+    await page.locator('#livePostAnnouncement').click();
+    await studentPage.waitForFunction(()=>document.querySelector('#liveWorkspace')?.textContent.includes('Teacher announcement check'),{timeout:8000});
+    await studentContext.close();
+  });
   await record('IceBoxBrowser secret workspace opens and renders',async()=>{
     await page.keyboard.type('3.14');
     const iframe=page.locator('#iceboxbrowser-secret-layer-view iframe');
