@@ -195,7 +195,7 @@ try {
     await page.locator('#adminUsername').fill('bennett');
     await page.getByRole('button',{name:'Open admin section'}).click();
     assert.equal(await page.locator('#adminDashboard').isVisible(),true);
-    assert.match(await page.locator('#view-admin').innerText(),/local prototype only/i);
+    assert.match(await page.locator('#view-admin').innerText(),/prototype records bans locally only/i);
   });
   await record('teacher sign-in and teacher-only classroom controls',async()=>{
     await page.getByRole('button',{name:/Switch account/i}).click();
