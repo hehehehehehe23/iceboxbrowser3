@@ -22,8 +22,8 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
-      - name: Check server syntax
-        run: node --check server.mjs
+      - name: Check all server and classroom JavaScript syntax
+        run: npm run check
 
       - name: Start server and smoke-test endpoints
         shell: bash
@@ -40,6 +40,7 @@ jobs:
           done
 
           node --input-type=module <<'NODE'
+          import { readFile } from 'node:fs/promises';
           const base = 'http://127.0.0.1:3210';
           const health = await (await fetch(base + '/healthz')).json();
           if (!health.ok || health.scramjetTransport !== 'disabled') {
@@ -54,5 +55,24 @@ jobs:
           if (!home.ok || !html.includes('IceStudy + IceBoxBrowser')) {
             throw new Error('Original homepage did not load');
           }
-          console.log('PASS: health endpoint, secure-default Wisp status, and homepage smoke test');
+          if (html.includes('class="icebox-apps-nav" href="icebox-apps.html"')) {
+            throw new Error('IceBox Apps sidebar link should be removed from IceStudy');
+          }
+          if (!html.includes('id="loginTeacherAccessCode"') || !html.includes('id="legacyTeacherCreatePanel"')) {
+            throw new Error('Teacher-only access controls are missing');
+          }
+          const log = await readFile('/tmp/icebox-server.log', 'utf8');
+          const code = log.match(/Generated teacher access code[^:]*: ([A-Za-z0-9_-]+)/)?.[1];
+          if (!code) throw new Error('Server did not generate a teacher access code');
+          const allowed = await fetch(base + '/api/classrooms/teacher/verify', {
+            method: 'POST', headers: {'content-type':'application/json'},
+            body: JSON.stringify({teacherAccessCode: code})
+          });
+          if (!allowed.ok) throw new Error('Valid generated teacher code was rejected');
+          const denied = await fetch(base + '/api/classrooms/teacher/verify', {
+            method: 'POST', headers: {'content-type':'application/json'},
+            body: JSON.stringify({teacherAccessCode: 'not-the-random-code'})
+          });
+          if (denied.status !== 403) throw new Error('Invalid teacher code was not rejected with HTTP 403');
+          console.log('PASS: health, secure Wisp defaults, homepage, removed apps link, teacher UI gate, and server-side teacher code allow/deny');
           NODE
