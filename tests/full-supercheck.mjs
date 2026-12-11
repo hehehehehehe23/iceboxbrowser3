@@ -1,0 +1,216 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { setTimeout as delay } from 'node:timers/promises';
+import WebSocket from 'ws';
+import { chromium } from 'playwright';
+
+const PORT = 3337;
+const BASE = `http://127.0.0.1:${PORT}`;
+const TEACHER_CODE = 'IceStudy-Test-Teacher-2026';
+const failures = [];
+const results = [];
+const record = (name, fn) => results.push({name, fn});
+async function waitForHealth(url, child) {
+  for (let i=0;i<50;i++) {
+    if (child.exitCode !== null) throw new Error('Server exited before becoming ready');
+    try { const r=await fetch(url+'/healthz'); if(r.ok) return await r.json(); } catch {}
+    await delay(250);
+  }
+  throw new Error('Server did not become healthy');
+}
+async function json(url, options={}) {
+  const r=await fetch(url,options); const data=await r.json().catch(()=>({}));
+  return {status:r.status,ok:r.ok,data};
+}
+function wsConnect(url) {
+  return new Promise((resolve,reject)=>{
+    const ws=new WebSocket(url,{origin:BASE});
+    const timer=setTimeout(()=>reject(new Error('WebSocket ready timeout')),5000);
+    ws.on('message',raw=>{let m;try{m=JSON.parse(raw.toString())}catch{return}
+      if(m.type==='ready'){clearTimeout(timer);resolve({ws,ready:m});}
+    });
+    ws.on('error',reject);
+  });
+}
+function nextMessage(ws, predicate, timeout=5000) {
+  return new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>{ws.off('message',handler);reject(new Error('WebSocket message timeout'))},timeout);
+    function handler(raw){let m;try{m=JSON.parse(raw.toString())}catch{return}
+      if(predicate(m)){clearTimeout(timer);ws.off('message',handler);resolve(m);}
+    }
+    ws.on('message',handler);
+  });
+}
+
+let server, noDbServer, browser;
+try {
+  server=spawn(process.execPath,['server.mjs'],{env:{...process.env,PORT:String(PORT),TEACHER_ACCESS_CODE:TEACHER_CODE},stdio:['ignore','pipe','pipe']});
+  let serverLog=''; server.stdout.on('data',d=>serverLog+=d); server.stderr.on('data',d=>serverLog+=d);
+  const health=await waitForHealth(BASE,server);
+  assert.equal(health.ok,true); assert.equal(health.classrooms.enabled,true); assert.equal(health.classrooms.database,'connected');
+  record('server health + PostgreSQL connection',async()=>assert.equal((await (await fetch(BASE+'/healthz')).json()).classrooms.database,'connected'));
+  record('home route + injected live classroom script',async()=>{
+    const r=await fetch(BASE+'/'); const html=await r.text();
+    assert.equal(r.status,200); assert.match(html,/IceStudy/); assert.match(html,/\/classroom-live\.js/);
+    assert.doesNotMatch(html,/class="icebox-apps-nav" href="icebox-apps\.html"/);
+    assert.match(html,/id="legacyTeacherCreatePanel"/);
+  });
+  record('static asset, method handling, traversal protection',async()=>{
+    assert.equal((await fetch(BASE+'/classroom-live.js')).status,200);
+    assert.equal((await fetch(BASE+'/missing-asset-xyz')).status,404);
+    assert.equal((await fetch(BASE+'/',{method:'POST'})).status,405);
+    assert.ok([400,403,404].includes((await fetch(BASE+'/%2e%2e/server.mjs')).status));
+  });
+  record('secure Wisp defaults',async()=>{
+    const s=await (await fetch(BASE+'/api/scramjet/status')).json();
+    assert.equal(s.enabled,false);assert.equal(s.privateNetworkAccess,false);assert.equal(s.loopbackAccess,false);
+  });
+  record('teacher code valid/invalid verification',async()=>{
+    assert.equal((await json(BASE+'/api/classrooms/teacher/verify',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({teacherAccessCode:TEACHER_CODE})})).status,200);
+    assert.equal((await json(BASE+'/api/classrooms/teacher/verify',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({teacherAccessCode:'wrong'})})).status,403);
+  });
+  const deniedCreate=await json(BASE+'/api/classrooms',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:'Nope',displayName:'Student',teacherAccessCode:'wrong'})});
+  assert.equal(deniedCreate.status,403);
+  const made=await json(BASE+'/api/classrooms',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:'Automated Playtest Room',displayName:'Teacher QA',teacherAccessCode:TEACHER_CODE})});
+  assert.equal(made.status,201); const room=made.data;
+  record('server-side class creation authorization',async()=>assert.equal(deniedCreate.status,403));
+  const badJoin=await json(BASE+'/api/classrooms/join',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({inviteCode:'NOTREAL',displayName:'Student QA'})});
+  assert.equal(badJoin.status,404);
+  const joined=await json(BASE+'/api/classrooms/join',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({inviteCode:room.inviteCode,displayName:'Student QA'})});
+  assert.equal(joined.status,201); const student=joined.data;
+  record('student join + duplicate-name rejection',async()=>{
+    assert.equal(joined.data.role,'student');
+    const dup=await json(BASE+'/api/classrooms/join',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({inviteCode:room.inviteCode,displayName:'Student QA'})});
+    assert.equal(dup.status,409);
+  });
+  record('member token authorization + class roster',async()=>{
+    const t=await json(BASE+'/api/classrooms/'+room.id,{headers:{authorization:'Bearer '+room.token}});
+    const s=await json(BASE+'/api/classrooms/'+room.id,{headers:{authorization:'Bearer '+student.token}});
+    const denied=await json(BASE+'/api/classrooms/'+room.id);
+    assert.equal(t.status,200);assert.equal(s.status,200);assert.equal(denied.status,401);
+    assert.equal(s.data.members.length,2);
+  });
+  record('teacher-only announcements + student denial',async()=>{
+    const headers={'content-type':'application/json',authorization:'Bearer '+room.token};
+    assert.equal((await json(BASE+'/api/classrooms/'+room.id+'/announcement',{method:'POST',headers,body:JSON.stringify({announcement:'QA announcement'})})).status,200);
+    const studentHeaders={'content-type':'application/json',authorization:'Bearer '+student.token};
+    assert.equal((await json(BASE+'/api/classrooms/'+room.id+'/announcement',{method:'POST',headers:studentHeaders,body:JSON.stringify({announcement:'Unauthorized'})})).status,403);
+  });
+  const teacherWs=await wsConnect(`ws://127.0.0.1:${PORT}/classroom-ws?classId=${room.id}&token=${room.token}`);
+  const studentWs=await wsConnect(`ws://127.0.0.1:${PORT}/classroom-ws?classId=${room.id}&token=${student.token}`);
+  record('WebSocket chat delivery + teacher-only screen-offer signaling',async()=>{
+    const delivered=nextMessage(studentWs.ws,m=>m.type==='message');
+    const sent=await json(BASE+'/api/classrooms/'+room.id+'/messages',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+room.token},body:JSON.stringify({message:'Realtime QA chat'})});
+    assert.equal(sent.status,201);assert.equal((await delivered).message.message,'Realtime QA chat');
+    const offer=nextMessage(studentWs.ws,m=>m.type==='screen-offer');
+    teacherWs.ws.send(JSON.stringify({type:'screen-offer',payload:{target:studentWs.ready.memberId,offer:{type:'offer',sdp:'test-sdp'}}}));
+    assert.equal((await offer).from,teacherWs.ready.memberId);
+    let unauthorizedOffer=false;
+    const handler=raw=>{try{if(JSON.parse(raw.toString()).type==='screen-offer')unauthorizedOffer=true}catch{}};
+    teacherWs.ws.on('message',handler);
+    studentWs.ws.send(JSON.stringify({type:'screen-offer',payload:{target:teacherWs.ready.memberId,offer:{type:'offer',sdp:'forbidden'}}}));
+    await delay(350);teacherWs.ws.off('message',handler);assert.equal(unauthorizedOffer,false);
+  });
+  teacherWs.ws.close();studentWs.ws.close();
+
+  noDbServer=spawn(process.execPath,['server.mjs'],{env:{...process.env,PORT:String(PORT+1),DATABASE_URL:''},stdio:'ignore'});
+  const noDbBase=`http://127.0.0.1:${PORT+1}`;
+  await waitForHealth(noDbBase,noDbServer);
+  record('database-offline graceful health state',async()=>{
+    const h=await (await fetch(noDbBase+'/healthz')).json();assert.equal(h.classrooms.enabled,false);assert.equal(h.classrooms.database,'not-configured');
+    assert.equal((await fetch(noDbBase+'/api/classrooms/status')).status,503);
+  });
+
+  browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+  const context=await browser.newContext({permissions:[]});
+  const page=await context.newPage();
+  const pageErrors=[];page.on('pageerror',e=>pageErrors.push(e.message));
+  await page.goto(BASE,{waitUntil:'domcontentloaded'});
+  assert.equal(await page.locator('#loginScreen').isVisible(),true);
+  await page.locator('#loginName').fill('Student Playtest');
+  await page.locator('#loginPassword').fill('StudentPass2026!');
+  await page.getByRole('button',{name:/Continue to IceStudy/i}).click();
+  await page.locator('#appShell').waitFor({state:'visible'});
+  record('student sign-in + all primary navigation pages',async()=>{
+    for(const view of ['home','library','create','language','classes','focus','routines','progress','admin']){
+      await page.locator(`#nav button[data-view="${view}"]`).click();
+      await page.waitForTimeout(80);
+      assert.ok((await page.locator('#pageTitle').innerText()).trim().length>0,`page title missing for ${view}`);
+    }
+  });
+  await page.locator('#nav button[data-view="classes"]').click();
+  record('student cannot see teacher class-creation controls',async()=>{
+    assert.equal(await page.locator('#legacyTeacherCreatePanel').isHidden(),true);
+    assert.equal(await page.locator('#liveTeacherAccess').isHidden(),true);
+  });
+  record('student legacy class-creation guard',async()=>{
+    await page.locator('#className').fill('Student Attempt');
+    await page.evaluate(()=>createClass());
+    assert.equal(await page.locator('#classCreated').innerText(),'');
+  });
+  await page.locator('#nav button[data-view="create"]').click();
+  await page.locator('#newTitle').fill('QA Science Set');
+  await page.locator('#newTerm').fill('Water formula');
+  await page.locator('#newDefinition').fill('H2O');
+  await page.getByRole('button',{name:/Add card/i}).click();
+  await page.getByRole('button',{name:/Save set/i}).first().click();
+  record('create and save study set',async()=>{
+    assert.match(await page.locator('#deckDetail').innerText(),/QA Science Set/);
+    assert.match(await page.locator('#deckDetail').innerText(),/Water formula/);
+  });
+  record('flashcard study mode',async()=>{
+    await page.evaluate(()=>beginStudy(activeDeckId));
+    assert.equal(await page.locator('#pageTitle').innerText(),'Flashcards');
+    await page.locator('#studyCard').click();
+    assert.match(await page.locator('#studyText').innerText(),/H2O/);
+  });
+  record('weekly routine create and export surface',async()=>{
+    await page.locator('#nav button[data-view="routines"]').click();
+    await page.locator('#routineName').fill('QA Biology');
+    await page.locator('#routineRoom').fill('Lab 2');
+    await page.getByRole('button',{name:/Add to schedule/i}).click();
+    assert.match(await page.locator('#routineList').innerText(),/QA Biology/);
+    assert.equal(await page.getByRole('button',{name:/Export CSV/i}).count(),1);
+  });
+  record('focus timer start/pause/reset',async()=>{
+    await page.locator('#nav button[data-view="focus"]').click();
+    await page.getByRole('button',{name:'15 min'}).click();
+    await page.getByRole('button',{name:'Start focus'}).click();
+    await page.waitForTimeout(1100);
+    await page.getByRole('button',{name:'Pause',exact:true}).click();
+    assert.notEqual(await page.locator('#focusClock').innerText(),'15:00');
+    await page.getByRole('button',{name:'Reset',exact:true}).click();
+    assert.equal(await page.locator('#focusClock').innerText(),'15:00');
+  });
+  record('theme toggle persists and changes appearance',async()=>{
+    const before=await page.locator('body').getAttribute('class');
+    await page.locator('#themeToggle').click();
+    const after=await page.locator('body').getAttribute('class');
+    assert.notEqual(before,after);
+    await page.locator('#themeToggle').click();
+  });
+  record('IceBoxBrowser secret workspace opens and renders',async()=>{
+    await page.keyboard.type('3.14');
+    const iframe=page.locator('#iceboxbrowser-secret-layer-view iframe');
+    await iframe.waitFor({state:'attached',timeout:5000});
+    const frame=page.frameLocator('#iceboxbrowser-secret-layer-view iframe');
+    await frame.locator('body').waitFor({state:'visible',timeout:10000});
+    assert.match(await frame.title().catch(()=>''),/IceBoxBrowser/i);
+  });
+  await browser.close();browser=null;
+  assert.deepEqual(pageErrors,[]);
+  record('browser page runtime errors',async()=>assert.deepEqual(pageErrors,[]));
+
+  for(const item of results){
+    try{await item.fn();console.log('PASS: '+item.name);}
+    catch(e){failures.push({name:item.name,error:e.message});console.error('FAIL: '+item.name+' — '+e.message);}
+  }
+} catch(e) {
+  failures.push({name:'test harness',error:e.stack||e.message});
+  console.error('HARNESS FAILURE: '+(e.stack||e.message));
+} finally {
+  if(browser)await browser.close().catch(()=>{});
+  for(const child of [server,noDbServer])if(child&&!child.killed)child.kill('SIGTERM');
+}
+console.log(`\nFULL SUPER CHECK: ${results.length-failures.length}/${results.length} checks passed; ${failures.length} failed.`);
+if(failures.length)process.exitCode=1;
