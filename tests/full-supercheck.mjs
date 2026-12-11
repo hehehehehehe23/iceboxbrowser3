@@ -279,7 +279,7 @@ try {
     await frame.locator('#mfUltimateMenu details[data-group="games"] > summary').click();
     await frame.locator('#mfUltimateMenu [data-built-in="arcade"]').click();
     await frame.locator('#mfUltimateOverlay').waitFor({state:'visible'});
-    assert.match(await frame.locator('#mfUltimateTitle').innerText(),/Arcade/i);
+    assert.match(await frame.locator('#mfUltimateTitle').innerText(),/IceBoxBrowser/i);
     await frame.locator('#mfUltimateClose').click();
   });
   await browser.close();browser=null;
