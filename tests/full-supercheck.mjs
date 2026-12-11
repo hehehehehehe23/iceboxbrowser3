@@ -224,7 +224,7 @@ try {
     await page.locator('#liveCreate').waitFor({state:'visible'});
     await page.locator('#liveCreate').click();
     await page.locator('#liveWorkspace').waitFor({state:'visible'});
-    const match=(await page.locator('#liveWorkspace').innerText()).match(/Invite code:\\s*([A-Z0-9]+)/i);
+    const match=(await page.locator('#liveWorkspace').innerText()).match(/Invite code:\s*([A-Z0-9]+)/i);
     assert.ok(match,'teacher invite code is displayed');liveInvite=match[1];
     assert.equal(await page.locator('#livePostAnnouncement').isVisible(),true);
     assert.equal(await page.locator('#liveStartShare').isVisible(),true);
