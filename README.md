@@ -20,7 +20,8 @@ Open http://localhost:3000. Health check: /healthz. Classroom status: /api/class
 3. Open the existing `icestudy-iceboxbrowser` Render Web Service → **Environment**. Add `DATABASE_URL` and paste the pooled connection string directly into the value field. Save changes and allow Render to redeploy.
 4. Deploy this branch or merge its pull request into `main` if the existing Render service is configured to deploy from `main`.
 5. Visit `/healthz`. It should report `classrooms.enabled: true` and `classrooms.database: "connected"`. A Render "Live" badge alone does not prove database connectivity.
-6. Open IceStudy → Classes → **Live classes across devices**. A teacher creates a class and shares the invite code. Students enter the code and a display name on their own devices.
+6. On the first server start, Render logs a cryptographically random teacher access code. Copy it from the private Render service logs and add it as the `TEACHER_ACCESS_CODE` environment variable, then save and redeploy. This pins the code across restarts; do not share it with students. If you do not set the variable, a new code is generated on each server start.
+7. Open IceStudy → Classes → **Live classes across devices**. Teachers open **Teacher access**, enter the private code, and create a class. Students only join with the invite code; class creation is also rejected server-side without the teacher code.
 
 Prisma plan limits and availability can change; confirm the current Free-plan limits in Prisma Console. This app uses the PostgreSQL wire protocol through the Node.js `pg` package.
 
@@ -28,7 +29,7 @@ The service creates its tables automatically on first request after the database
 
 ## Screen sharing
 
-The teacher can select **Share my screen** and choose a screen, window, or browser tab in the browser permission dialog. Students in the class receive the WebRTC stream. Sharing is opt-in and can be stopped at any time. The included STUN configuration may not traverse every school or restrictive network; reliable connections in those environments may require a TURN relay service. No camera or microphone is requested.
+The teacher selects **Share my screen** once per class session and chooses a screen, window, or browser tab in the browser permission dialog. Once approved, students receive and play the stream automatically, including students who join while sharing is already active. Sharing is opt-in and can be stopped at any time. The included STUN configuration may not traverse every school or restrictive network; reliable connections in those environments may require a TURN relay service. No camera or microphone is requested.
 
 ## Important account/security limitation
 
