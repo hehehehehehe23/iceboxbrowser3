@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { Pool } from 'pg';
 import { WebSocketServer } from 'ws';
 
@@ -13,6 +13,13 @@ const pool = process.env.DATABASE_URL ? new Pool({
 const hash = value => createHash('sha256').update(value).digest('hex');
 const token = () => randomBytes(32).toString('base64url');
 const inviteCode = () => randomBytes(4).toString('hex').toUpperCase();
+const teacherAccessCode = process.env.TEACHER_ACCESS_CODE || randomBytes(18).toString('base64url');
+if (!process.env.TEACHER_ACCESS_CODE) console.info('[IceStudy] Generated teacher access code (copy it into Render as TEACHER_ACCESS_CODE to keep it stable): ' + teacherAccessCode);
+function validTeacherCode(value) {
+  const supplied = Buffer.from(String(value || ''));
+  const expected = Buffer.from(teacherAccessCode);
+  return supplied.length === expected.length && timingSafeEqual(supplied, expected);
+}
 const send = (res, status, value) => {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
   res.end(JSON.stringify(value));
@@ -127,6 +134,7 @@ export function attachClassroomServer(server) {
       }
       if (req.method === 'POST' && url.pathname === '/api/classrooms') {
         const input = await body(req);
+        if (!validTeacherCode(input.teacherAccessCode)) return send(res,403,{error:'Teacher access code is incorrect. Students can join with an invite code; only authorized teachers can create classes.'}), true;
         const name = String(input.name || '').trim().slice(0,80);
         const displayName = String(input.displayName || '').trim().slice(0,32);
         if (!name || !displayName) return send(res,400,{error:'Enter a class name and your display name.'}), true;

@@ -19,7 +19,7 @@
   function ensureUI() {
     const host=$('view-classes'); if(!host || $('liveClassroomPanel')) return;
     const panel=document.createElement('section'); panel.id='liveClassroomPanel'; panel.className='panel'; panel.style.marginTop='18px';
-    panel.innerHTML='<div class="eyebrow">CONNECTED CLASSROOMS</div><h2>Live classes across devices</h2><p class="subtle">These rooms use the IceStudy server and Render PostgreSQL. They are separate from the older browser-only demo rooms above.</p><div class="grid"><div class="col5"><h3>Create a live class</h3><label class="field"><span>Class name</span><input id="liveClassName" maxlength="80" placeholder="e.g. Period 2 Biology"></label><label class="field"><span>Your teacher display name</span><input id="liveTeacherName" maxlength="32" placeholder="Your name"></label><button id="liveCreate">Create live class</button></div><div class="col7"><h3>Join with an invite code</h3><div class="row"><input id="liveInviteCode" maxlength="12" placeholder="Invite code"><input id="liveStudentName" maxlength="32" placeholder="Your display name"><button id="liveJoin" class="auto">Join</button></div><div class="divider"></div><h3>Your live classes</h3><div id="liveClassList" class="list"></div></div></div><div id="liveWorkspace" class="hidden" style="margin-top:18px"></div><p id="liveClassStatus" class="subtle" role="status">Connecting to classroom service…</p>';
+    panel.innerHTML='<div class="eyebrow">CONNECTED CLASSROOMS</div><h2>Live classes across devices</h2><p class="subtle">These rooms use the IceStudy server and Render PostgreSQL. They are separate from the older browser-only demo rooms above.</p><div class="grid"><div class="col5"><details id="liveTeacherAccess"><summary>Teacher access</summary><div style="padding-top:12px"><h3>Create a live class</h3><label class="field"><span>Teacher access code</span><input id="liveTeacherAccessCode" type="password" autocomplete="off" placeholder="Enter the private teacher code"></label><label class="field"><span>Class name</span><input id="liveClassName" maxlength="80" placeholder="e.g. Period 2 Biology"></label><label class="field"><span>Your teacher display name</span><input id="liveTeacherName" maxlength="32" placeholder="Your name"></label><button id="liveCreate">Create live class</button></div></details></div><div class="col7"><h3>Join with an invite code</h3><div class="row"><input id="liveInviteCode" maxlength="12" placeholder="Invite code"><input id="liveStudentName" maxlength="32" placeholder="Your display name"><button id="liveJoin" class="auto">Join</button></div><div class="divider"></div><h3>Your live classes</h3><div id="liveClassList" class="list"></div></div></div><div id="liveWorkspace" class="hidden" style="margin-top:18px"></div><p id="liveClassStatus" class="subtle" role="status">Connecting to classroom service…</p>';
     host.appendChild(panel);
     $('liveCreate').addEventListener('click',createClass);
     $('liveJoin').addEventListener('click',joinClass);
@@ -36,9 +36,9 @@
     el.querySelectorAll('[data-open]').forEach(b=>b.addEventListener('click',()=>openClass(saved[b.dataset.open])));
   }
   async function createClass(){
-    const name=$('liveClassName').value.trim(),displayName=$('liveTeacherName').value.trim();
+    const name=$('liveClassName').value.trim(),displayName=$('liveTeacherName').value.trim(),teacherAccessCode=$('liveTeacherAccessCode').value;
     if(!name||!displayName)return say('Enter a class name and teacher display name.');
-    try { const c=await api('',{method:'POST',body:JSON.stringify({name,displayName})}); saved[c.id]=c;save();renderList();await openClass(c);say('Class created. Share invite code '+c.inviteCode+' with students.'); }
+    try { const c=await api('',{method:'POST',body:JSON.stringify({name,displayName,teacherAccessCode})}); saved[c.id]=c;save();renderList();await openClass(c);say('Class created. Share invite code '+c.inviteCode+' with students.'); }
     catch(e){say(e.message);}
   }
   async function joinClass(){
@@ -50,6 +50,7 @@
   async function openClass(c){
     if(!c?.token)return;
     active=c;
+    const teacherAccess=$('liveTeacherAccess'); if(teacherAccess)teacherAccess.hidden=active.role!=='teacher';
     try { const detail=await api('/'+encodeURIComponent(c.id)); Object.assign(active,detail); saved[c.id]=active;save(); }
     catch(e){say(e.message);return;}
     renderWorkspace(); connectSocket(); refresh();
@@ -59,7 +60,7 @@
     const teacher=active.role==='teacher';
     host.classList.remove('hidden');
     host.innerHTML='<div class="panel" style="background:#f6fbff;box-shadow:none"><div class="row"><div><div class="eyebrow">LIVE CLASSROOM</div><h2>'+escapeHtml(active.name)+'</h2><p class="subtle">Teacher: '+escapeHtml(active.ownerName||active.displayName)+' · Invite code: <b>'+escapeHtml(active.inviteCode||'hidden')+'</b></p></div><button id="liveClose" class="ghost sm auto">Close</button></div>'+(active.announcement?'<div class="callout"><b>Announcement:</b> '+escapeHtml(active.announcement)+'</div>':'')+'<div class="grid" style="margin-top:12px"><div class="col5"><h3>Classmates</h3><div id="liveMembers" class="list"></div>'+(teacher?'<div class="field"><label>Class announcement</label><input id="liveAnnouncement" maxlength="500" placeholder="Post an update"></div><button id="livePostAnnouncement" class="secondary sm">Post announcement</button><div class="divider"></div><h3>Screen sharing</h3><p class="subtle">Teacher starts a screen share. Students must accept the browser share permission on the teacher’s device; viewers see the shared tab/window/screen.</p><button id="liveStartShare">Share my screen</button><button id="liveStopShare" class="ghost sm">Stop sharing</button>':'<div class="divider"></div><h3>Screen share</h3><p class="subtle">The teacher’s shared screen will appear here when available.</p>')+'</div><div class="col7"><h3>Class chat</h3><div id="liveMessages" class="chat-messages" style="min-height:220px;max-height:360px;overflow:auto"></div><div class="row"><input id="liveMessage" maxlength="1000" placeholder="Write a message…"><button id="liveSend" class="auto">Send</button></div><div class="divider"></div><h3>Shared screen</h3><div id="liveScreens" class="grid"></div></div></div></div>';
-    $('liveClose').onclick=()=>{ $('liveWorkspace').classList.add('hidden'); active=null; disconnectSocket(); };
+    $('liveClose').onclick=()=>{ $('liveWorkspace').classList.add('hidden'); active=null; const teacherAccess=$('liveTeacherAccess');if(teacherAccess)teacherAccess.hidden=false; disconnectSocket(); };
     $('liveSend').onclick=sendMessage; $('liveMessage').onkeydown=e=>{if(e.key==='Enter')sendMessage();};
     if(teacher){$('livePostAnnouncement').onclick=postAnnouncement;$('liveStartShare').onclick=startShare;$('liveStopShare').onclick=stopShare;}
     renderMembers();renderMessages();
@@ -98,7 +99,10 @@
       if(m.type==='ready'){memberId=m.memberId;return;}
       if(m.type==='message'){active.messages=[...(active.messages||[]),m.message].slice(-100);renderMessages();}
       if(m.type==='announcement'){active.announcement=m.announcement;renderWorkspace();connectSocket();}
-      if(m.type==='presence'||m.type==='hand')refresh();
+      if(m.type==='presence'||m.type==='hand'){
+        if(m.type==='presence'&&m.action==='joined'&&active?.role==='teacher'&&localStream&&m.memberId!==memberId){createOffer(m.memberId,m.displayName).catch(e=>say('Could not connect the new student to screen sharing: '+e.message));}
+        refresh();
+      }
       if(m.type==='screen-offer')await receiveOffer(m);
       if(m.type==='screen-answer')await receiveAnswer(m);
       if(m.type==='ice-candidate')await receiveCandidate(m);
@@ -153,7 +157,7 @@
     const host=$('liveScreens');if(!host)return;
     let card=document.getElementById('live-screen-'+id);
     if(!card){card=document.createElement('div');card.id='live-screen-'+id;card.className='panel col12';card.innerHTML='<b>'+escapeHtml(name)+' shared screen</b><video autoplay playsinline controls style="width:100%;max-height:480px;background:#142638;border-radius:12px;margin-top:8px"></video>';host.appendChild(card);}
-    card.querySelector('video').srcObject=stream;
+    const video=card.querySelector('video');video.muted=true;video.autoplay=true;video.playsInline=true;video.srcObject=stream;video.play().catch(()=>{});
   }
   function removePeer(id){const pc=peers.get(id);if(pc)pc.close();peers.delete(id);document.getElementById('live-screen-'+id)?.remove();}
   function stopShare(){
