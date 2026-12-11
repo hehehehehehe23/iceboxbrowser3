@@ -273,6 +273,14 @@ try {
     const frame=await frameHandle.contentFrame();
     await frame.locator('body').waitFor({state:'visible',timeout:10000});
     assert.match(await frame.title(),/IceBoxBrowser/i);
+    const appItems=frame.locator('#mfUltimateMenu .mf-menu-item[data-app]');
+    assert.equal(await appItems.count(),38);
+    assert.equal(await frame.locator('#mfUltimateMenu .mf-menu-item').filter({hasText:'SOURCE NEEDED'}).count(),19);
+    await frame.locator('#mfUltimateToggle').click();
+    await frame.locator('#mfUltimateMenu [data-built-in="arcade"]').click();
+    await frame.locator('#mfUltimateOverlay').waitFor({state:'visible'});
+    assert.match(await frame.locator('#mfUltimateTitle').innerText(),/Arcade/i);
+    await frame.locator('#mfUltimateClose').click();
   });
   await browser.close();browser=null;
   assert.deepEqual(pageErrors,[]);
