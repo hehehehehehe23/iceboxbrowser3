@@ -113,4 +113,5 @@ jobs:
         # Runs browser-level IceStudy flows plus authenticated classroom API and WebSocket checks.
         # Student-only controls are asserted hidden and protected at the function/API boundary.
         # Teacher panels are re-shown only after successful teacher sign-in.
+        # The teacher details accordion is explicitly expanded before the live-room form is tested.
         run: node tests/full-supercheck.mjs
