@@ -230,6 +230,7 @@ try {
     assert.equal(await page.locator('#liveStartShare').isVisible(),true);
   });
   await record('screen-share button requests capture and can stop (mocked browser stream)',async()=>{
+    await page.waitForFunction(()=>typeof memberId!=='undefined'&&!!memberId,{timeout:8000});
     await page.evaluate(()=>{Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getDisplayMedia:async()=>({getVideoTracks:()=>[{addEventListener(){}}],getTracks:()=>[]})}})});
     await page.locator('#liveStartShare').click();
     await page.waitForFunction(()=>document.querySelector('#liveClassStatus')?.textContent.includes('Screen share is active'));
