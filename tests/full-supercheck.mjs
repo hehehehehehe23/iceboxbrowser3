@@ -277,6 +277,7 @@ try {
     assert.equal(await appItems.count(),38);
     assert.equal(await frame.locator('#mfUltimateMenu .mf-menu-item').filter({hasText:'SOURCE NEEDED'}).count(),19);
     await frame.locator('#mfUltimateToggle').click();
+    await frame.locator('#mfUltimateMenu details[data-group="games"] > summary').click();
     await frame.locator('#mfUltimateMenu [data-built-in="arcade"]').click();
     await frame.locator('#mfUltimateOverlay').waitFor({state:'visible'});
     assert.match(await frame.locator('#mfUltimateTitle').innerText(),/Arcade/i);
