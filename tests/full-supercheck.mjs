@@ -218,6 +218,7 @@ try {
   });
   let liveInvite='';
   await record('live classroom teacher verification and creation',async()=>{
+    await page.locator('#liveTeacherAccess summary').click();
     await page.locator('#liveClassName').fill('Cross-device QA Room');
     await page.locator('#liveTeacherName').fill('Teacher Playtest');
     await page.locator('#liveTeacherAccessCode').fill(TEACHER_CODE);
