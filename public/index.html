@@ -805,7 +805,7 @@ async function signInIceStudy(){
   }catch(err){$("loginError").textContent=err.message||"Teacher verification is unavailable. Try again when the classroom server is online.";return;}
  }
  profile.role=loginRole;profile.school=$("loginSchool").value.trim();
- data.name=name;data.role=loginRole;data.school=profile.school;window.iceStudyRole=data.role;
+ data.name=name;data.role=loginRole;data.school=profile.school;window.iceStudyRole=data.role;const liveTeacherAccess=document.getElementById('liveTeacherAccess');if(liveTeacherAccess)liveTeacherAccess.hidden=data.role!=='teacher';
  const legacyTeacherPanel=$("legacyTeacherCreatePanel");if(legacyTeacherPanel)legacyTeacherPanel.hidden=data.role!=="teacher";
  localStorage.setItem("icestudy_active_profile",name.toLowerCase());
  $("loginPassword").value="";$("loginScreen").classList.add("hidden");$("appShell").style.visibility="visible";
