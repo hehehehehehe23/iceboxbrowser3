@@ -11,7 +11,7 @@ Date: 2026-12-11
 ## Verified results
 
 ### Existing smoke-check job
-<badge>PASS</badge> The existing GitHub Actions smoke-check job passed on run #58:
+**PASS** The existing GitHub Actions smoke-check job passed on run #58:
 - `npm run check` syntax validation.
 - Server health and secure Wisp defaults.
 - Homepage and classroom script serving.
