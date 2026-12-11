@@ -117,4 +117,5 @@ jobs:
         # The embedded IceBoxBrowser menu and Arcade launch are included in the browser sweep.
         # The admin disclosure assertion matches the prototype's actual local-ban warning.
         # The Games category is opened before selecting the built-in Arcade item.
+        # The default expanded sidebar is kept open while its app item is clicked.
         run: node tests/full-supercheck.mjs
