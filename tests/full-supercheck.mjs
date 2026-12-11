@@ -152,7 +152,7 @@ try {
   await page.locator('#newTitle').fill('QA Science Set');
   await page.locator('#newTerm').fill('Water formula');
   await page.locator('#newDefinition').fill('H2O');
-  await page.getByRole('button',{name:/Add card/i}).click();
+  await page.locator('button[onclick="addDraftCard()"]'.click();
   await page.getByRole('button',{name:/Save set/i}).first().click();
   await record('create and save study set',async()=>{
     assert.match(await page.locator('#deckDetail').innerText(),/QA Science Set/);
