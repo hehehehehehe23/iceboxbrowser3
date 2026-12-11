@@ -116,4 +116,5 @@ jobs:
         # The teacher details accordion is explicitly expanded before the live-room form is tested.
         # The embedded IceBoxBrowser menu and Arcade launch are included in the browser sweep.
         # The admin disclosure assertion matches the prototype's actual local-ban warning.
+        # The Games category is opened before selecting the built-in Arcade item.
         run: node tests/full-supercheck.mjs
