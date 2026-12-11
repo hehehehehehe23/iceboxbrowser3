@@ -144,9 +144,10 @@ try {
     assert.equal(await page.locator('#liveTeacherAccess').isHidden(),true);
   });
   await record('student legacy class-creation guard',async()=>{
-    await page.locator('#className').fill('Student Attempt');
+    const before=await page.evaluate(()=>data.classes.length);
     await page.evaluate(()=>createClass());
-    assert.equal(await page.locator('#classCreated').innerText(),'');
+    const after=await page.evaluate(()=>data.classes.length);
+    assert.equal(after,before);
   });
   await page.locator('#nav button[data-view="create"]').click();
   await page.locator('#newTitle').fill('QA Science Set');
