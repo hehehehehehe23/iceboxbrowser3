@@ -161,7 +161,7 @@ try {
   await record('flashcard study mode',async()=>{
     await page.evaluate(()=>beginStudy(activeDeckId));
     assert.equal(await page.locator('#pageTitle').innerText(),'Flashcards');
-    await page.locator('#studyCard').click();
+    await page.locator('.study-card').click();
     assert.match(await page.locator('#studyText').innerText(),/H2O/);
   });
   await record('weekly routine create and export surface',async()=>{
