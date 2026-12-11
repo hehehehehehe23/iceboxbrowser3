@@ -230,7 +230,7 @@ try {
     assert.equal(await page.locator('#liveStartShare').isVisible(),true);
   });
   await record('screen-share button requests capture and can stop (mocked browser stream)',async()=>{
-    await page.waitForFunction(()=>typeof memberId!=='undefined'&&!!memberId,{timeout:8000});
+    await page.waitForFunction(()=>document.querySelector('#liveClassStatus')?.textContent==='Live connection active.',{timeout:8000});
     await page.evaluate(()=>{Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getDisplayMedia:async()=>({getVideoTracks:()=>[{addEventListener(){}}],getTracks:()=>[]})}})});
     await page.locator('#liveStartShare').click();
     await page.waitForFunction(()=>document.querySelector('#liveClassStatus')?.textContent.includes('Screen share is active'));
@@ -262,6 +262,8 @@ try {
     await studentContext.close();
   });
   await record('IceBoxBrowser secret workspace opens and renders',async()=>{
+    await page.evaluate(()=>document.activeElement?.blur());
+    await page.locator('body').click({position:{x:8,y:8}});
     await page.keyboard.type('3.14');
     const iframe=page.locator('#iceboxbrowser-secret-layer-view iframe');
     await iframe.waitFor({state:'attached',timeout:5000});
