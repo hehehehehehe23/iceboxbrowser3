@@ -9,7 +9,7 @@ const BASE = `http://127.0.0.1:${PORT}`;
 const TEACHER_CODE = 'IceStudy-Test-Teacher-2026';
 const failures = [];
 const results = [];
-const record = (name, fn) => results.push({name, fn});
+const record = async (name, fn) => { try { await fn(); results.push({name,passed:true}); console.log('PASS: '+name); } catch(e) { failures.push({name,error:e.message}); results.push({name,passed:false}); console.error('FAIL: '+name+' — '+e.message); } };
 async function waitForHealth(url, child) {
   for (let i=0;i<50;i++) {
     if (child.exitCode !== null) throw new Error('Server exited before becoming ready');
@@ -48,24 +48,24 @@ try {
   let serverLog=''; server.stdout.on('data',d=>serverLog+=d); server.stderr.on('data',d=>serverLog+=d);
   const health=await waitForHealth(BASE,server);
   assert.equal(health.ok,true); assert.equal(health.classrooms.enabled,true); assert.equal(health.classrooms.database,'connected');
-  record('server health + PostgreSQL connection',async()=>assert.equal((await (await fetch(BASE+'/healthz')).json()).classrooms.database,'connected'));
-  record('home route + injected live classroom script',async()=>{
+  await record('server health + PostgreSQL connection',async()=>assert.equal((await (await fetch(BASE+'/healthz')).json()).classrooms.database,'connected'));
+  await record('home route + injected live classroom script',async()=>{
     const r=await fetch(BASE+'/'); const html=await r.text();
     assert.equal(r.status,200); assert.match(html,/IceStudy/); assert.match(html,/\/classroom-live\.js/);
     assert.doesNotMatch(html,/class="icebox-apps-nav" href="icebox-apps\.html"/);
     assert.match(html,/id="legacyTeacherCreatePanel"/);
   });
-  record('static asset, method handling, traversal protection',async()=>{
+  await record('static asset, method handling, traversal protection',async()=>{
     assert.equal((await fetch(BASE+'/classroom-live.js')).status,200);
     assert.equal((await fetch(BASE+'/missing-asset-xyz')).status,404);
     assert.equal((await fetch(BASE+'/',{method:'POST'})).status,405);
     assert.ok([400,403,404].includes((await fetch(BASE+'/%2e%2e/server.mjs')).status));
   });
-  record('secure Wisp defaults',async()=>{
+  await record('secure Wisp defaults',async()=>{
     const s=await (await fetch(BASE+'/api/scramjet/status')).json();
     assert.equal(s.enabled,false);assert.equal(s.privateNetworkAccess,false);assert.equal(s.loopbackAccess,false);
   });
-  record('teacher code valid/invalid verification',async()=>{
+  await record('teacher code valid/invalid verification',async()=>{
     assert.equal((await json(BASE+'/api/classrooms/teacher/verify',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({teacherAccessCode:TEACHER_CODE})})).status,200);
     assert.equal((await json(BASE+'/api/classrooms/teacher/verify',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({teacherAccessCode:'wrong'})})).status,403);
   });
@@ -73,24 +73,24 @@ try {
   assert.equal(deniedCreate.status,403);
   const made=await json(BASE+'/api/classrooms',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:'Automated Playtest Room',displayName:'Teacher QA',teacherAccessCode:TEACHER_CODE})});
   assert.equal(made.status,201); const room=made.data;
-  record('server-side class creation authorization',async()=>assert.equal(deniedCreate.status,403));
+  await record('server-side class creation authorization',async()=>assert.equal(deniedCreate.status,403));
   const badJoin=await json(BASE+'/api/classrooms/join',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({inviteCode:'NOTREAL',displayName:'Student QA'})});
   assert.equal(badJoin.status,404);
   const joined=await json(BASE+'/api/classrooms/join',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({inviteCode:room.inviteCode,displayName:'Student QA'})});
   assert.equal(joined.status,201); const student=joined.data;
-  record('student join + duplicate-name rejection',async()=>{
+  await record('student join + duplicate-name rejection',async()=>{
     assert.equal(joined.data.role,'student');
     const dup=await json(BASE+'/api/classrooms/join',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({inviteCode:room.inviteCode,displayName:'Student QA'})});
     assert.equal(dup.status,409);
   });
-  record('member token authorization + class roster',async()=>{
+  await record('member token authorization + class roster',async()=>{
     const t=await json(BASE+'/api/classrooms/'+room.id,{headers:{authorization:'Bearer '+room.token}});
     const s=await json(BASE+'/api/classrooms/'+room.id,{headers:{authorization:'Bearer '+student.token}});
     const denied=await json(BASE+'/api/classrooms/'+room.id);
     assert.equal(t.status,200);assert.equal(s.status,200);assert.equal(denied.status,401);
     assert.equal(s.data.members.length,2);
   });
-  record('teacher-only announcements + student denial',async()=>{
+  await record('teacher-only announcements + student denial',async()=>{
     const headers={'content-type':'application/json',authorization:'Bearer '+room.token};
     assert.equal((await json(BASE+'/api/classrooms/'+room.id+'/announcement',{method:'POST',headers,body:JSON.stringify({announcement:'QA announcement'})})).status,200);
     const studentHeaders={'content-type':'application/json',authorization:'Bearer '+student.token};
@@ -98,7 +98,7 @@ try {
   });
   const teacherWs=await wsConnect(`ws://127.0.0.1:${PORT}/classroom-ws?classId=${room.id}&token=${room.token}`);
   const studentWs=await wsConnect(`ws://127.0.0.1:${PORT}/classroom-ws?classId=${room.id}&token=${student.token}`);
-  record('WebSocket chat delivery + teacher-only screen-offer signaling',async()=>{
+  await record('WebSocket chat delivery + teacher-only screen-offer signaling',async()=>{
     const delivered=nextMessage(studentWs.ws,m=>m.type==='message');
     const sent=await json(BASE+'/api/classrooms/'+room.id+'/messages',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+room.token},body:JSON.stringify({message:'Realtime QA chat'})});
     assert.equal(sent.status,201);assert.equal((await delivered).message.message,'Realtime QA chat');
@@ -116,7 +116,7 @@ try {
   noDbServer=spawn(process.execPath,['server.mjs'],{env:{...process.env,PORT:String(PORT+1),DATABASE_URL:''},stdio:'ignore'});
   const noDbBase=`http://127.0.0.1:${PORT+1}`;
   await waitForHealth(noDbBase,noDbServer);
-  record('database-offline graceful health state',async()=>{
+  await record('database-offline graceful health state',async()=>{
     const h=await (await fetch(noDbBase+'/healthz')).json();assert.equal(h.classrooms.enabled,false);assert.equal(h.classrooms.database,'not-configured');
     assert.equal((await fetch(noDbBase+'/api/classrooms/status')).status,503);
   });
@@ -131,7 +131,7 @@ try {
   await page.locator('#loginPassword').fill('StudentPass2026!');
   await page.getByRole('button',{name:/Continue to IceStudy/i}).click();
   await page.locator('#appShell').waitFor({state:'visible'});
-  record('student sign-in + all primary navigation pages',async()=>{
+  await record('student sign-in + all primary navigation pages',async()=>{
     for(const view of ['home','library','create','language','classes','focus','routines','progress','admin']){
       await page.locator(`#nav button[data-view="${view}"]`).click();
       await page.waitForTimeout(80);
@@ -139,11 +139,11 @@ try {
     }
   });
   await page.locator('#nav button[data-view="classes"]').click();
-  record('student cannot see teacher class-creation controls',async()=>{
+  await record('student cannot see teacher class-creation controls',async()=>{
     assert.equal(await page.locator('#legacyTeacherCreatePanel').isHidden(),true);
     assert.equal(await page.locator('#liveTeacherAccess').isHidden(),true);
   });
-  record('student legacy class-creation guard',async()=>{
+  await record('student legacy class-creation guard',async()=>{
     await page.locator('#className').fill('Student Attempt');
     await page.evaluate(()=>createClass());
     assert.equal(await page.locator('#classCreated').innerText(),'');
@@ -154,17 +154,17 @@ try {
   await page.locator('#newDefinition').fill('H2O');
   await page.getByRole('button',{name:/Add card/i}).click();
   await page.getByRole('button',{name:/Save set/i}).first().click();
-  record('create and save study set',async()=>{
+  await record('create and save study set',async()=>{
     assert.match(await page.locator('#deckDetail').innerText(),/QA Science Set/);
     assert.match(await page.locator('#deckDetail').innerText(),/Water formula/);
   });
-  record('flashcard study mode',async()=>{
+  await record('flashcard study mode',async()=>{
     await page.evaluate(()=>beginStudy(activeDeckId));
     assert.equal(await page.locator('#pageTitle').innerText(),'Flashcards');
     await page.locator('#studyCard').click();
     assert.match(await page.locator('#studyText').innerText(),/H2O/);
   });
-  record('weekly routine create and export surface',async()=>{
+  await record('weekly routine create and export surface',async()=>{
     await page.locator('#nav button[data-view="routines"]').click();
     await page.locator('#routineName').fill('QA Biology');
     await page.locator('#routineRoom').fill('Lab 2');
@@ -172,7 +172,7 @@ try {
     assert.match(await page.locator('#routineList').innerText(),/QA Biology/);
     assert.equal(await page.getByRole('button',{name:/Export CSV/i}).count(),1);
   });
-  record('focus timer start/pause/reset',async()=>{
+  await record('focus timer start/pause/reset',async()=>{
     await page.locator('#nav button[data-view="focus"]').click();
     await page.getByRole('button',{name:'15 min'}).click();
     await page.getByRole('button',{name:'Start focus'}).click();
@@ -182,14 +182,14 @@ try {
     await page.getByRole('button',{name:'Reset',exact:true}).click();
     assert.equal(await page.locator('#focusClock').innerText(),'15:00');
   });
-  record('theme toggle persists and changes appearance',async()=>{
+  await record('theme toggle persists and changes appearance',async()=>{
     const before=await page.locator('body').getAttribute('class');
     await page.locator('#themeToggle').click();
     const after=await page.locator('body').getAttribute('class');
     assert.notEqual(before,after);
     await page.locator('#themeToggle').click();
   });
-  record('IceBoxBrowser secret workspace opens and renders',async()=>{
+  await record('IceBoxBrowser secret workspace opens and renders',async()=>{
     await page.keyboard.type('3.14');
     const iframe=page.locator('#iceboxbrowser-secret-layer-view iframe');
     await iframe.waitFor({state:'attached',timeout:5000});
@@ -199,12 +199,8 @@ try {
   });
   await browser.close();browser=null;
   assert.deepEqual(pageErrors,[]);
-  record('browser page runtime errors',async()=>assert.deepEqual(pageErrors,[]));
+  await record('browser page runtime errors',async()=>assert.deepEqual(pageErrors,[]));
 
-  for(const item of results){
-    try{await item.fn();console.log('PASS: '+item.name);}
-    catch(e){failures.push({name:item.name,error:e.message});console.error('FAIL: '+item.name+' — '+e.message);}
-  }
 } catch(e) {
   failures.push({name:'test harness',error:e.stack||e.message});
   console.error('HARNESS FAILURE: '+(e.stack||e.message));
@@ -212,5 +208,5 @@ try {
   if(browser)await browser.close().catch(()=>{});
   for(const child of [server,noDbServer])if(child&&!child.killed)child.kill('SIGTERM');
 }
-console.log(`\nFULL SUPER CHECK: ${results.length-failures.length}/${results.length} checks passed; ${failures.length} failed.`);
+console.log(`\nFULL SUPER CHECK: ${results.filter(x=>x.passed).length}/${results.length} checks passed; ${failures.length} failed.`);
 if(failures.length)process.exitCode=1;
