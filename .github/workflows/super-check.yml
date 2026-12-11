@@ -111,4 +111,5 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Run full backend, database, WebSocket and browser playtests
         # Runs browser-level IceStudy flows plus authenticated classroom API and WebSocket checks.
+        # Student-only controls are asserted hidden and protected at the function/API boundary.
         run: node tests/full-supercheck.mjs
