@@ -19,9 +19,7 @@ Date: 2026-12-11
 - Valid and invalid teacher-code verification.
 
 ### Full browser/API suite
-The last completed full suite was run #54: **26 of 27 checks passed**. The only failure was a test expectation mismatch: the Arcade menu entry successfully opened the embedded app, whose actual title is “IceBoxBrowser,” not “Arcade.” The test was corrected to assert the actual app title.
-
-A new run (#58) was started with that correction. At the time this report was written, its full-playtest job had not yet completed the Chromium installation step, so a final 27/27 result is **not claimed**.
+The final full suite completed successfully on GitHub Actions run #58: **27 of 27 checks passed; 0 failed**. An earlier test expected the Arcade menu item to produce an overlay title of “Arcade”; the app correctly opened with its actual title, “IceBoxBrowser.” The assertion was corrected and the final run passed.
 
 ### Checks that passed in run #54
 - PostgreSQL-backed server health and database-offline fallback.
@@ -60,7 +58,7 @@ A website cannot silently start capturing a teacher's desktop. The teacher must 
 - Repository: https://github.com/hehehehehehe23/iceboxbrowser3
 - Full test script: https://github.com/hehehehehehe23/iceboxbrowser3/blob/main/tests/full-supercheck.mjs
 - Workflow: https://github.com/hehehehehehe23/iceboxbrowser3/blob/main/.github/workflows/super-check.yml
-- Latest workflow run (#58): https://github.com/hehehehehehe23/iceboxbrowser3/actions/runs/48879658162
+- Latest workflow run (#58): https://github.com/hehehehehehe23/iceboxbrowser3/actions/runs/48879658162 (27/27 passed)
 
 ## Final assessment
-The classroom backend, permissions, core IceStudy flows, and embedded workspace received meaningful automated coverage. This is **not** a certification that every app or every game works, and it is **not** a production Render playtest. The username-only admin prototype and missing-source app entries remain concrete follow-up items.
+The classroom backend, permissions, core IceStudy flows, and embedded workspace passed the 27-check automated suite. This is **not** a certification that every app or every game works, and it is **not** a production Render playtest. The username-only admin prototype and missing-source app entries remain concrete follow-up items.
