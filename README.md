@@ -4,7 +4,7 @@ This repository hosts the existing IceStudy/IceBoxBrowser app, the guarded Wisp 
 
 ## Run locally
 
-Requirements: Node.js 20 or newer and PostgreSQL.
+Requirements: Node.js 20 or newer and a PostgreSQL-compatible database. Prisma Postgres Free is the documented hosted option for this setup.
 
 ```bash
 npm install
@@ -13,14 +13,16 @@ DATABASE_URL=postgres://... npm start
 
 Open http://localhost:3000. Health check: /healthz. Classroom status: /api/classrooms/status.
 
-## Enable live classrooms on Render
+## Enable live classrooms on Render with Prisma Postgres
 
-1. In the Render dashboard, create a **PostgreSQL** database in the same region as this Web Service. Review the current price and choose a plan before creating it; do not assume it is free.
-2. Open the database's **Connect** page and copy its **Internal Database URL** (use the External URL only for local development).
-3. Open the existing `icestudy-iceboxbrowser` Web Service → **Environment**. Add `DATABASE_URL` with the Internal Database URL. Do not put the URL in source code or commit it.
-4. Deploy branch `feature/icestudy-live-classrooms`, or merge its pull request into `main` if you want the existing Render service to auto-deploy from main.
-5. Visit `/healthz`. It should report `classrooms.enabled: true` and `classrooms.database: "connected"`.
+1. Create a Prisma Postgres database using the Free plan, if available in your account.
+2. In Prisma Console, open the database's **Connection Strings** and generate a pooled PostgreSQL connection string. Keep it secret; do not paste it into chat, source code, or GitHub.
+3. Open the existing `icestudy-iceboxbrowser` Render Web Service → **Environment**. Add `DATABASE_URL` and paste the pooled connection string directly into the value field. Save changes and allow Render to redeploy.
+4. Deploy this branch or merge its pull request into `main` if the existing Render service is configured to deploy from `main`.
+5. Visit `/healthz`. It should report `classrooms.enabled: true` and `classrooms.database: "connected"`. A Render "Live" badge alone does not prove database connectivity.
 6. Open IceStudy → Classes → **Live classes across devices**. A teacher creates a class and shares the invite code. Students enter the code and a display name on their own devices.
+
+Prisma plan limits and availability can change; confirm the current Free-plan limits in Prisma Console. This app uses the PostgreSQL wire protocol through the Node.js `pg` package.
 
 The service creates its tables automatically on first request after the database is connected. It stores classroom records, member access-token hashes, and messages in PostgreSQL. Raw access tokens stay in each browser's local storage. If a student clears site data or changes device, they need to join again with the invite code.
 
