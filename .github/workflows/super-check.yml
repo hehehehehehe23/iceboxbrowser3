@@ -76,3 +76,38 @@ jobs:
           if (denied.status !== 403) throw new Error('Invalid teacher code was not rejected with HTTP 403');
           console.log('PASS: health, secure Wisp defaults, homepage, removed apps link, teacher UI gate, and server-side teacher code allow/deny');
           NODE
+
+  full-playtest:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: icestudy
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d icestudy"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/icestudy
+      CI: true
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install app and browser-test dependencies
+        run: |
+          npm install --no-audit --no-fund
+          npm install --no-save playwright
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run full backend, database, WebSocket and browser playtests
+        run: node tests/full-supercheck.mjs
