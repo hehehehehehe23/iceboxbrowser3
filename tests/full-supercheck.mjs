@@ -193,9 +193,10 @@ try {
     await page.keyboard.type('3.14');
     const iframe=page.locator('#iceboxbrowser-secret-layer-view iframe');
     await iframe.waitFor({state:'attached',timeout:5000});
-    const frame=page.frameLocator('#iceboxbrowser-secret-layer-view iframe');
+    const frameHandle=await iframe.elementHandle();
+    const frame=await frameHandle.contentFrame();
     await frame.locator('body').waitFor({state:'visible',timeout:10000});
-    assert.match(await frame.title().catch(()=>''),/IceBoxBrowser/i);
+    assert.match(await frame.title(),/IceBoxBrowser/i);
   });
   await browser.close();browser=null;
   assert.deepEqual(pageErrors,[]);
