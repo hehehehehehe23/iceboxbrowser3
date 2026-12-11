@@ -21,7 +21,7 @@ Open http://localhost:3000. Health check: /healthz. Classroom status: /api/class
 4. Deploy this branch or merge its pull request into `main` if the existing Render service is configured to deploy from `main`.
 5. Visit `/healthz`. It should report `classrooms.enabled: true` and `classrooms.database: "connected"`. A Render "Live" badge alone does not prove database connectivity.
 6. On the first server start, Render logs a cryptographically random teacher access code. Copy it from the private Render service logs and add it as the `TEACHER_ACCESS_CODE` environment variable, then save and redeploy. This pins the code across restarts; do not share it with students. If you do not set the variable, a new code is generated on each server start.
-7. Open IceStudy → Classes → **Live classes across devices**. Teachers open **Teacher access**, enter the private code, and create a class. Students only join with the invite code; class creation is also rejected server-side without the teacher code.
+7. Open IceStudy → Classes → **Live classes across devices**. Teachers choose the Teacher role at sign-in and enter the private code; the server verifies it. The same code unlocks the older local teacher controls and the live-class creation panel. Students only see student controls and can join live classes with an invite code; live class creation is also rejected server-side without the teacher code. The older browser-local demo features are not a substitute for authenticated school accounts and can be modified by someone with developer-tools access.
 
 Prisma plan limits and availability can change; confirm the current Free-plan limits in Prisma Console. This app uses the PostgreSQL wire protocol through the Node.js `pg` package.
 

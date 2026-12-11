@@ -128,6 +128,11 @@ export function attachClassroomServer(server) {
   return async function handleClassroomHttp(req, res, url) {
     if (!url.pathname.startsWith('/api/classrooms')) return false;
     try {
+      if (req.method === 'POST' && url.pathname === '/api/classrooms/teacher/verify') {
+        const input = await body(req);
+        if (!validTeacherCode(input.teacherAccessCode)) return send(res,403,{error:'Teacher access code is incorrect.'}), true;
+        return send(res,200,{ok:true}), true;
+      }
       await ready();
       if (req.method === 'GET' && url.pathname === '/api/classrooms/status') {
         return send(res, 200, { enabled: true, database: 'connected', realtime: 'websocket', screenShare: 'WebRTC; network traversal may require TURN' }), true;
