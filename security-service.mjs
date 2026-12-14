@@ -37,8 +37,10 @@ function parseFeed(text, format) {
   return hosts;
 }
 function matches(host, blockedHosts) {
-  for (const bad of blockedHosts) {
-    if (host === bad || host.endsWith('.' + bad)) return bad;
+  const labels = host.split('.');
+  for (let i = 0; i < labels.length; i++) {
+    const candidate = labels.slice(i).join('.');
+    if (blockedHosts.has(candidate)) return candidate;
   }
   return null;
 }
