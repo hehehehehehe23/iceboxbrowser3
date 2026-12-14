@@ -2,7 +2,7 @@ name: IceBoxBrowser SUPER CHECK
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'security/**']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -24,6 +24,9 @@ jobs:
 
       - name: Check all server and classroom JavaScript syntax
         run: npm run check
+
+      - name: Run security URL-check unit tests
+        run: npm run test:security
 
       - name: Start server and smoke-test endpoints
         shell: bash

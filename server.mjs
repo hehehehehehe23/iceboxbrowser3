@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { server as wisp } from '@mercuryworkshop/wisp-js/server';
 import { attachClassroomServer, classroomHealth } from './classroom-server.mjs';
+import { createSecurityService } from './security-service.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.join(__dirname, 'public');
@@ -12,6 +13,9 @@ const host = '0.0.0.0';
 const scramjetEnabled = process.env.SCRAMJET_ENABLED === 'true';
 const MAX_PROXY_SOCKETS = Math.max(1, Math.min(500, Number.parseInt(process.env.MAX_PROXY_SOCKETS || '80', 10) || 80));
 let proxySockets = 0;
+const security = createSecurityService();
+security.start();
+const securityChecks = new Map();
 wisp.options.allow_private_ips = false;
 wisp.options.allow_loopback_ips = false;
 
@@ -32,6 +36,36 @@ const server = http.createServer(async (req, res) => {
   }
   const handled = await handleClassroomHttp(req, res, url);
   if (handled) return;
+  if (url.pathname === '/api/security/status' && req.method === 'GET') {
+    res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+    res.end(JSON.stringify(security.status()));
+    return;
+  }
+  if (url.pathname === '/api/security/check' && req.method === 'POST') {
+    const origin = req.headers.origin;
+    if (origin) {
+      try { if (new URL(origin).host !== req.headers.host) { res.writeHead(403); res.end('Forbidden'); return; } }
+      catch { res.writeHead(403); res.end('Forbidden'); return; }
+    }
+    const ip = req.socket.remoteAddress || 'unknown';
+    const now = Date.now();
+    const bucket = securityChecks.get(ip) || { start: now, count: 0 };
+    if (now - bucket.start > 60000) { bucket.start = now; bucket.count = 0; }
+    bucket.count += 1; securityChecks.set(ip, bucket);
+    if (bucket.count > 30) { res.writeHead(429, { 'content-type': 'application/json; charset=utf-8', 'retry-after': '60' }); res.end(JSON.stringify({ error: 'Too many checks. Try again in a minute.' })); return; }
+    try {
+      let raw = '';
+      for await (const chunk of req) { raw += chunk; if (raw.length > 8192) throw new Error('Request too large'); }
+      const input = raw ? JSON.parse(raw) : {};
+      const result = security.check(input.url);
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+      res.end(JSON.stringify(result));
+    } catch {
+      res.writeHead(400, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+      res.end(JSON.stringify({ verdict: 'blocked', reason: 'invalid-request', message: 'Invalid security-check request.' }));
+    }
+    return;
+  }
   if (url.pathname === '/api/scramjet/status') {
     res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
     res.end(JSON.stringify({ enabled: scramjetEnabled, transport: 'wisp', activeConnections: proxySockets, maxConnections: MAX_PROXY_SOCKETS, privateNetworkAccess: false, loopbackAccess: false, browserEngine: 'not-yet-bundled' }));
@@ -50,7 +84,10 @@ const server = http.createServer(async (req, res) => {
     let content = await readFile(filePath);
     if (path.basename(filePath) === 'index.html') {
       const html = content.toString('utf8');
-      if (!html.includes('/classroom-live.js')) content = Buffer.from(html.replace('</body>', '<script src="/classroom-live.js" defer></script>\n</body>'), 'utf8');
+      const scripts = [];
+      if (!html.includes('/classroom-live.js')) scripts.push('<script src="/classroom-live.js" defer></script>');
+      if (!html.includes('/security-protection.js')) scripts.push('<script src="/security-protection.js" defer></script>');
+      if (scripts.length) content = Buffer.from(html.replace('</body>', scripts.join('\n') + '\n</body>'), 'utf8');
     }
     res.writeHead(200, { 'content-type': mime[path.extname(filePath).toLowerCase()] || 'application/octet-stream', 'content-length': content.length, 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'cache-control': filePath.endsWith('.html') ? 'no-cache' : 'public, max-age=3600' });
     if (req.method === 'HEAD') res.end(); else res.end(content);

@@ -6,9 +6,12 @@
   "description": "IceStudy + IceBoxBrowser host with opt-in Wisp transport and live classrooms",
   "scripts": {
     "start": "node server.mjs",
-    "check": "node --check server.mjs && node --check classroom-server.mjs && node --check public/classroom-live.js"
+    "check": "node --check server.mjs && node --check classroom-server.mjs && node --check security-service.mjs && node --check public/classroom-live.js && node --check public/security-protection.js",
+    "test:security": "node --test tests/security-service.test.mjs"
   },
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "dependencies": {
     "@mercuryworkshop/wisp-js": "0.5.4",
     "pg": "^8.13.1",
