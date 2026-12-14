@@ -15,7 +15,11 @@ function normalizedHost(host) {
 function isNonPublicIp(host) {
   const version = isIP(host);
   if (version === 4) return PRIVATE_V4.test(host) || host === '255.255.255.255';
-  if (version === 6) return PRIVATE_V6.test(host) || host.startsWith('::ffff:127.');
+  if (version === 6) {
+    if (PRIVATE_V6.test(host)) return true;
+    const mapped = host.match(/^::ffff:(\\d+\\.\\d+\\.\\d+\\.\\d+)$/i);
+    return Boolean(mapped && (PRIVATE_V4.test(mapped[1]) || mapped[1] === '255.255.255.255'));
+  }
   return false;
 }
 function parseFeed(text, format) {
@@ -45,7 +49,7 @@ function matches(host, blockedHosts) {
   return null;
 }
 
-export function createSecurityService() {
+export function createSecurityService({ fetchImpl = fetch } = {}) {
   const lists = new Map();
   const lastErrors = new Map();
   let lastRefresh = null;
@@ -56,7 +60,7 @@ export function createSecurityService() {
     refreshing = (async () => {
       for (const feed of FEEDS) {
         try {
-          const response = await fetch(feed.url, { headers: { 'user-agent': 'IceStudy-Security/1.0' }, signal: AbortSignal.timeout(10000) });
+          const response = await fetchImpl(feed.url, { headers: { 'user-agent': 'IceStudy-Security/1.0' }, signal: AbortSignal.timeout(10000) });
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
           const text = await response.text();
           if (text.length > MAX_FEED_BYTES) throw new Error('Feed exceeded size limit');
