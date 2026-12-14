@@ -17,8 +17,8 @@ function isNonPublicIp(host) {
   if (version === 4) return PRIVATE_V4.test(host) || host === '255.255.255.255';
   if (version === 6) {
     if (PRIVATE_V6.test(host)) return true;
-    const mapped = host.match(/^::ffff:(\\d+\\.\\d+\\.\\d+\\.\\d+)$/i);
-    return Boolean(mapped && (PRIVATE_V4.test(mapped[1]) || mapped[1] === '255.255.255.255'));
+    const mapped = host.startsWith('::ffff:') ? host.slice(7) : '';
+    return Boolean(mapped && isIP(mapped) === 4 && (PRIVATE_V4.test(mapped) || mapped === '255.255.255.255'));
   }
   return false;
 }
