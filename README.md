@@ -40,3 +40,17 @@ This is a first live-classroom layer, not a replacement for real school identity
 The original `public/index.html` is preserved. The live classroom UI is added by `public/classroom-live.js` through a small server-side script injection when the existing page is served. Wisp remains disabled unless `SCRAMJET_ENABLED=true`, checks same-origin WebSocket requests, blocks private/loopback destinations, and caps concurrent proxy sockets. Wisp is a transport, not the Scramjet browser engine or a malware scanner.
 
 Scramjet packages are AGPL-3.0-only; comply with their licensing and source-distribution requirements for any distribution that includes them.
+
+
+## Safe-browsing and threat-feed checks
+
+IceStudy now includes a server-side URL reputation check and a small Safe Browsing panel injected into the existing homepage. The service refreshes two public community feeds every 30 minutes:
+
+- URLhaus hostfile (malware distribution domains): https://urlhaus.abuse.ch/
+- OpenPhish community feed (phishing URLs): https://openphish.com/
+
+The endpoint `POST /api/security/check` accepts JSON `{"url":"https://example.com"}` and returns one of three verdicts: `blocked`, `not-listed`, or `unknown`. `GET /api/security/status` reports which feeds loaded, their update times, and errors. Checks are rate-limited per client address. Unsupported schemes, credential-bearing URLs, localhost, private and loopback destinations are rejected.
+
+**Important limitations:** a `not-listed` result means only that no match was found in the feeds currently loaded by this service. It is not a guarantee that a site is safe. Newly created threats, malicious files, deceptive page content, and threats missed by the feeds may not be detected. The page script checks links in the IceStudy document; it cannot inspect or guarantee the safety of every request, download, script, or navigation inside third-party/cross-origin frames. This is not antivirus software and must not be described as making IceStudy malware-free. Keep endpoint security and school network filtering enabled.
+
+This change does not bundle Scramjet or enable a censorship/restriction-bypass proxy. Existing Wisp transport behavior remains unchanged and disabled unless `SCRAMJET_ENABLED=true`.
