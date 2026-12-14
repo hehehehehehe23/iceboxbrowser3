@@ -33,3 +33,18 @@ test('rejects URLs containing embedded credentials', () => {
   const service = createSecurityService();
   assert.equal(service.check('https://user:pass@example.com/').verdict, 'blocked');
 });
+
+test('matches loaded malware and phishing domains including subdomains', async () => {
+  const fakeFetch = async url => ({
+    ok: true,
+    text: async () => url.includes('urlhaus')
+      ? '# URLhaus hostfile\n127.0.0.1 malware.example\n'
+      : 'https://phishing.example/login\n'
+  });
+  const service = createSecurityService({ fetchImpl: fakeFetch });
+  await service.refresh();
+  assert.equal(service.check('https://malware.example/payload').verdict, 'blocked');
+  assert.equal(service.check('https://cdn.malware.example/payload').verdict, 'blocked');
+  assert.equal(service.check('https://phishing.example/login').verdict, 'blocked');
+  assert.equal(service.check('https://example.org/').verdict, 'not-listed');
+});
